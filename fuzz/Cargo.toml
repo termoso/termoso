@@ -13,7 +13,7 @@ arbitrary = { version = "1", features = ["derive"] }
 base64 = "0.23"
 chrono = "0.4"
 roxmltree = "0.21"
-rsa = "0.9"
+rsa = "0.10"
 url = "2"
 termoso-core = { path = "../crates/termoso-core" }
 termoso-mobile = { path = "../crates/termoso-mobile" }
