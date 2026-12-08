@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,7 @@ import com.termoso.core.CursorStyle
 import com.termoso.core.KeyMods
 import com.termoso.core.SpecialKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -59,6 +61,53 @@ import kotlinx.coroutines.launch
 
 /** Position of a cell under a touch. */
 data class CellPoint(val row: Int, val col: Int)
+
+/** Minimum grid a fullscreen app needs; below it we temporarily fit instead of erroring out (like btop's 80x24 check). */
+private const val FIT_MIN_COLS = 80
+private const val FIT_MIN_ROWS = 24
+
+/**
+ * Font size (sp) that fits at least [minCols]×[minRows] cells in the viewport,
+ * or null when [baseSp] already fits. Pure math over the measured per-sp cell
+ * size, so it is unit-testable; the caller applies the result without ever
+ * touching the persisted zoom.
+ */
+fun fitFontSp(
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    unitWidthPxPerSp: Float,
+    unitHeightPxPerSp: Float,
+    baseSp: Int,
+    minCols: Int = FIT_MIN_COLS,
+    minRows: Int = FIT_MIN_ROWS,
+): Int? {
+    if (unitWidthPxPerSp <= 0f || unitHeightPxPerSp <= 0f || baseSp <= 0) return null
+    val baseCols = (viewportWidthPx / (unitWidthPxPerSp * baseSp)).toInt()
+    val baseRows = (viewportHeightPx / (unitHeightPxPerSp * baseSp)).toInt()
+    if (baseCols >= minCols && baseRows >= minRows) return null
+    var fit = minOf(
+        viewportWidthPx / (minCols * unitWidthPxPerSp),
+        viewportHeightPx / (minRows * unitHeightPxPerSp),
+    ).toInt().coerceIn(6, 40)
+    // Float-dust guard: guarantee the minimums hold for the chosen size.
+    var guard = 0
+    while (guard++ < 4 && fit > 6 &&
+        ((viewportWidthPx / (unitWidthPxPerSp * fit)).toInt() < minCols ||
+            (viewportHeightPx / (unitHeightPxPerSp * fit)).toInt() < minRows)
+    ) {
+        fit--
+    }
+    return fit
+}
+
+/**
+ * Quiescence before the measured size reaches Rust. The keyboard animation,
+ * rotation and panel/keyboard swaps emit bursts of intermediate sizes, and
+ * resizing the remote grid for each of them reflows the text — the screen
+ * appears to bounce. Waiting for the viewport to settle reports exactly one
+ * resize for the final geometry; typing never restarts this effect.
+ */
+private const val RESIZE_SETTLE_MS = 250L
 
 /**
  * Terminal surface: a Compose [Canvas] fed by packed frames from Rust, plus a
@@ -99,8 +148,16 @@ fun TerminalView(
 ) {
     val density = LocalDensity.current
     val context = LocalContext.current
-    val metrics = remember(fontSizeSp, fontFamily, density) {
-        CellMetrics(with(density) { fontSizeSp.sp.toPx() }, terminalTypefaces(context, fontFamily))
+    // Temporarily fitted size while a fullscreen app needs a bigger grid than
+    // the current zoom allows (e.g. btop wants 80x24): shrink just enough to
+    // fit, and go back to the user's zoom when it exits. Latched per
+    // alternate-screen episode, keyed on viewport and base size only — grid
+    // changes never restart it, so it cannot oscillate. Never persisted and
+    // never applied to shared views (the host owns their geometry).
+    var fitSp by remember(session) { mutableStateOf<Int?>(null) }
+    val effectiveSp = fitSp ?: fontSizeSp
+    val metrics = remember(effectiveSp, fontFamily, density) {
+        CellMetrics(with(density) { effectiveSp.sp.toPx() }, terminalTypefaces(context, fontFamily))
     }
     val renderer = remember { TerminalRenderer() }
 
@@ -135,6 +192,17 @@ fun TerminalView(
 
     val tick by session.frameTick.collectAsStateWithLifecycle()
 
+    LaunchedEffect(grid?.frame?.altScreen, size, fontSizeSp) {
+        val alt = grid?.frame?.altScreen == true
+        if (!alt || session.isView || size == IntSize.Zero) {
+            fitSp = null
+            return@LaunchedEffect
+        }
+        val unitW = metrics.width / (fitSp ?: fontSizeSp).coerceAtLeast(1)
+        val unitH = metrics.height / (fitSp ?: fontSizeSp).coerceAtLeast(1)
+        fitSp = fitFontSp(size.width.toFloat(), size.height.toFloat(), unitW, unitH, fontSizeSp)
+    }
+
     LaunchedEffect(session, tick) {
         val frame = withContext(Dispatchers.Default) { session.rust.frame() }
         val next = CellGrid(frame)
@@ -153,6 +221,9 @@ fun TerminalView(
 
     LaunchedEffect(size, metrics) {
         if (size == IntSize.Zero) return@LaunchedEffect
+        // Restarted by every size/metrics change, so only the settled geometry
+        // is reported (see RESIZE_SETTLE_MS).
+        delay(RESIZE_SETTLE_MS)
         val cols = (size.width / metrics.width).toInt().coerceIn(2, 500)
         val rows = (size.height / metrics.height).toInt().coerceIn(1, 300)
         val current = grid
@@ -385,15 +456,22 @@ fun TerminalView(
                 }
             },
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().clipToBounds()) {
             val g = grid ?: return@Canvas
-            // A grid pinned by somebody else (multiplayer: the host's or the
-            // controller's size) is scaled down to fit instead of being clipped.
-            val fit = minOf(
-                1f,
-                this.size.width / (g.cols * metrics.width),
-                this.size.height / (g.rows * metrics.height),
-            )
+            // Our own grid always converges to the measured viewport (see the
+            // resize effect), so it is always drawn 1:1: frames, typing and
+            // keyboard animation never scale, deform or shift the text. Only
+            // a shared view, whose grid size is pinned by the host, is scaled
+            // down to fit instead of being clipped.
+            val fit = if (!session.isView || g.cols <= 0 || g.rows <= 0) {
+                1f
+            } else {
+                minOf(
+                    1f,
+                    this.size.width / (g.cols * metrics.width),
+                    this.size.height / (g.rows * metrics.height),
+                )
+            }
             withTransform({ if (fit < 0.999f) scale(fit, fit, Offset.Zero) }) {
                 renderer.draw(
                     canvas = drawContext.canvas.nativeCanvas,

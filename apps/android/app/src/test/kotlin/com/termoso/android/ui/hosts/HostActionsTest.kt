@@ -47,6 +47,7 @@ class HostActionsTest : ResourceTest() {
         ssh = true,
         telnet = null,
         webdav = null,
+        s3 = null,
         filesProvider = false,
         hostChainId = null,
         proxyId = null,

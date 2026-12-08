@@ -3,8 +3,10 @@ package com.termoso.android.ui.terminal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,26 +112,33 @@ class AutocompleteTracker {
     }
 }
 
-/** One row of tappable suggestion chips; renders nothing for an empty list. */
+/** One row of tappable suggestion chips; keeps a fixed height so showing or
+ * clearing suggestions while typing never resizes the terminal above it
+ * (every height change would reflow the remote grid and read as bouncing). */
 @Composable
 fun AutocompleteStrip(
     items: List<SuggestionItem>,
     onPick: (SuggestionItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (items.isEmpty()) return
-    LazyRow(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .testTag("autocomplete"),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        items(items, key = { it.kind.name + it.label }) { item ->
-            SuggestionChip(item, onClick = { onPick(item) })
+        if (items.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(items, key = { it.kind.name + it.label }) { item ->
+                    SuggestionChip(item, onClick = { onPick(item) })
+                }
+            }
         }
     }
 }

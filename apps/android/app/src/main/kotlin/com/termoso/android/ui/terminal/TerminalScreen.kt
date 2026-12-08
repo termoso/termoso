@@ -552,7 +552,7 @@ private fun ActiveSession(
     LaunchedEffect(panelRequest) { if (panelRequest > 0) panelSheet = true }
     var dropping by remember { mutableStateOf<DropProgress?>(null) }
     var confirmDrop by remember { mutableStateOf<List<Uri>?>(null) }
-    var zoomDelta by rememberSaveable { mutableStateOf(0) }
+    var zoomDelta by rememberSaveable { mutableStateOf(TerminalZoom.load(context).coerceIn(6 - fontSize, 40 - fontSize)) }
     var scrolled by remember { mutableStateOf(false) }
     var arrowHint by remember { mutableStateOf<ArrowHint?>(null) }
 
@@ -610,8 +610,14 @@ private fun ActiveSession(
         if (haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
+    /** Single writer: every explicit zoom change is clamped and persisted on this device. */
+    fun setZoom(value: Int) {
+        zoomDelta = value.coerceIn(6 - fontSize, 40 - fontSize)
+        TerminalZoom.save(context, zoomDelta)
+    }
+
     fun zoom(delta: Int) {
-        zoomDelta = (zoomDelta + delta).coerceIn(6 - fontSize, 40 - fontSize)
+        setZoom(zoomDelta + delta)
     }
 
     fun hideIme() {
@@ -644,6 +650,11 @@ private fun ActiveSession(
     LaunchedEffect(panelExpanded) {
         // The grid stands in for the keyboard, as in Termius: one or the other.
         if (panelExpanded && imeShown) hideIme()
+    }
+    // Leaving the terminal (back to vaults, host closed, session switched away
+    // from a disposed view) must not leave the soft keyboard stranded open.
+    DisposableEffect(Unit) {
+        onDispose { runCatching { hideIme() } }
     }
 
     fun switchSession(forward: Boolean) {
@@ -763,7 +774,7 @@ private fun ActiveSession(
             }
             Hotkey.FONT_UP -> zoom(1)
             Hotkey.FONT_DOWN -> zoom(-1)
-            Hotkey.FONT_RESET -> zoomDelta = 0
+            Hotkey.FONT_RESET -> setZoom(0)
             Hotkey.PASTE -> paste()
             Hotkey.TOGGLE_PANEL -> if (panelCollapsed) panelForced = true else panelExpanded = !panelExpanded
         }
@@ -993,15 +1004,19 @@ private fun ActiveSession(
                 )
             }
             bar()
-            AutocompleteStrip(
-                items = suggestions,
-                onPick = { item ->
-                    suggestionInsert(item)?.let {
-                        tap()
-                        controller.sendText(it)
-                    }
-                },
-            )
+            // Fixed 36.dp slot only while the feature is on: appearing and
+            // vanishing with every keystroke would resize the terminal above.
+            if (autocompleteOn) {
+                AutocompleteStrip(
+                    items = suggestions,
+                    onPick = { item ->
+                        suggestionInsert(item)?.let {
+                            tap()
+                            controller.sendText(it)
+                        }
+                    },
+                )
+            }
             KeyPanel(
                 controller = controller,
                 rows = keyRows,
