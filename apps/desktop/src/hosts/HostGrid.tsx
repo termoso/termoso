@@ -27,8 +27,10 @@ export interface HostCollectionProps {
   onOpenGroup: (id: string) => void;
   onEditGroup: (g: GroupNode) => void;
   onGroupContext: (g: GroupNode, e: MouseEvent<HTMLElement>) => void;
-  /** Plain click: modifier keys turn it into a selection toggle / range. */
-  onOpenHost: (h: HostCard, e: MouseEvent<HTMLElement>) => void;
+  /** Plain click: highlights the host (modifier keys toggle / range the checkboxes). */
+  onSelectHost: (h: HostCard, e: MouseEvent<HTMLElement>) => void;
+  /** Pencil button: opens the host editor. Single click never does. */
+  onEditHost: (h: HostCard) => void;
   onToggleHost: (h: HostCard) => void;
   onConnectHost: (h: HostCard) => void;
   onHostContext: (h: HostCard, e: MouseEvent<HTMLElement>) => void;
@@ -213,7 +215,7 @@ export function HostGrid(p: HostCollectionProps) {
                       : hostSubtitle(h)
                   }
                   selected={isChecked || h.id === p.selectedId}
-                  onClick={(e) => p.onOpenHost(h, e)}
+                  onClick={(e) => p.onSelectHost(h, e)}
                   onDoubleClick={() => p.onConnectHost(h)}
                   onContextMenu={(e) => p.onHostContext(h, e)}
                   extra={{
@@ -232,7 +234,7 @@ export function HostGrid(p: HostCollectionProps) {
                           aria-label={tr("Edit {label}", { label: h.label })}
                           onClick={(e) => {
                             e.stopPropagation();
-                            p.onOpenHost(h, e);
+                            p.onEditHost(h);
                           }}
                         >
                           <EditOutlinedIcon fontSize="small" />

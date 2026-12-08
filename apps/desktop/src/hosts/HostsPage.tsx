@@ -28,6 +28,7 @@ import {
   Stack,
   Tooltip,
   Typography,
+  keyframes,
 } from "@mui/material";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import GridViewRoundedIcon from "@mui/icons-material/GridViewRounded";
@@ -151,6 +152,17 @@ type Panel =
   | { mode: "new"; groupId: Uuid | null }
   | { mode: "edit"; id: Uuid }
   | { mode: "group"; id: Uuid | null; parentId: Uuid | null };
+
+/** Host editor slide: in from the right on open, back out on close. */
+const PANEL_EXIT_MS = 200;
+const panelSlideIn = keyframes`
+  from { transform: translateX(32px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+`;
+const panelSlideOut = keyframes`
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(32px); opacity: 0; }
+`;
 
 type SortKey = "manual" | "label" | "address" | "updated" | "lastConnected";
 
@@ -287,12 +299,21 @@ export function HostsPage() {
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [sort, setSort] = useState<SortKey>("manual");
   const [panel, setPanel] = useState<Panel>({ mode: "closed" });
+  const panelRef = useRef(panel);
+  useEffect(() => {
+    panelRef.current = panel;
+  }, [panel]);
+  /** Slide-out in progress: the panel stays mounted until the animation ends. */
+  const [exiting, setExiting] = useState(false);
+  const exitSeq = useRef(0);
   const [tagAnchor, setTagAnchor] = useState<HTMLElement | null>(null);
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
   const [copyAnchor, setCopyAnchor] = useState<HTMLElement | null>(null);
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [checked, setChecked] = useState<ReadonlySet<Uuid>>(() => new Set());
   const [anchorId, setAnchorId] = useState<Uuid | null>(null);
+  /** Single-click highlight; the editor opens only via the pencil or the menu. */
+  const [pickedId, setPickedId] = useState<Uuid | null>(null);
   const [moveCopy, setMoveCopy] = useState<MoveCopyRequest | null>(null);
   const [addKeyHost, setAddKeyHost] = useState<HostCard | null>(null);
   const [addKeyBusy, setAddKeyBusy] = useState(false);
@@ -508,12 +529,75 @@ export function HostsPage() {
 
   /* -------------------------------------------------------------- actions */
 
-  const openHost = (h: HostCard, e?: MouseEvent<HTMLElement>) => {
+  /** Pencil button and menu Edit: the only ways to open the editor from closed. */
+  const editHost = (h: HostCard) => {
+    setPickedId(h.id);
+    setPanel({ mode: "edit", id: h.id });
+  };
+  /** Plain click only highlights the row/card; the editor stays closed. */
+  const selectHost = (h: HostCard, e?: MouseEvent<HTMLElement>) => {
     if (e && (e.ctrlKey || e.metaKey)) return toggleHost(h);
     if (e?.shiftKey) return selectRange(h);
     if (visibleChecked.size > 0) return toggleHost(h);
-    setPanel({ mode: "edit", id: h.id });
+    // Editor already open: the selection drives it, no pencil needed.
+    if (panel.mode === "edit" || panel.mode === "new") return editHost(h);
+    setPickedId(h.id);
   };
+
+  /** Slide the host editor out, then unmount (pending edits autosave on unmount). */
+  const closePanel = useCallback(() => {
+    if (panel.mode === "closed" || exiting) return;
+    setExiting(true);
+    const token = ++exitSeq.current;
+    window.setTimeout(() => {
+      if (exitSeq.current !== token) return;
+      setPanel({ mode: "closed" });
+      setExiting(false);
+    }, PANEL_EXIT_MS);
+  }, [panel, exiting]);
+  const closePanelRef = useRef(closePanel);
+  useEffect(() => {
+    closePanelRef.current = closePanel;
+  }, [closePanel]);
+
+  // Opening a panel cancels a pending exit (e.g. pencil right after an outside click).
+  useEffect(() => {
+    if (panel.mode !== "closed") {
+      exitSeq.current += 1;
+      setExiting(false);
+    }
+  }, [panel]);
+
+  // Clicking outside the editor (empty areas, another row, the toolbar…)
+  // slides it closed. The check runs after the click, so in-app clicks that
+  // open or switch the editor win: only a click leaving the panel untouched
+  // closes it. Menus, dialogs and popovers don't count as outside.
+  useEffect(() => {
+    if (panel.mode !== "new" && panel.mode !== "edit") return;
+    const onClick = (e: globalThis.MouseEvent) => {
+      if (e.button !== 0) return;
+      // Checkbox selection never closes the editor.
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      if (t.closest("aside")) return;
+      if (
+        t.closest(
+          '.MuiModal-root, .MuiPopover-root, [role="dialog"], [role="menu"], [role="listbox"]',
+        )
+      )
+        return;
+      // Snapshot at click time: only a click that leaves the panel untouched
+      // closes it.
+      const beforeClick = panelRef.current;
+      window.setTimeout(() => {
+        if (panelRef.current !== beforeClick) return;
+        closePanelRef.current();
+      }, 0);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [panel.mode]);
   /** Terminal for hosts that have one; a WebDAV-only host opens its share in Files. */
   const connectHosts = (list: HostCard[], background = false) => {
     const terminal = list.filter((h) => hostProtocols(h).length > 0);
@@ -611,7 +695,7 @@ export function HostsPage() {
             "info",
           );
           if (panel.mode === "edit" && list.some((h) => h.id === panel.id)) {
-            setPanel({ mode: "closed" });
+            closePanel();
           }
           clearSelection();
           setConfirmRemove(null);
@@ -750,7 +834,7 @@ export function HostsPage() {
       {
         label: tr("Edit"),
         icon: <EditOutlinedIcon fontSize="small" />,
-        onClick: () => setPanel({ mode: "edit", id: h.id }),
+        onClick: () => editHost(h),
         disabled: many,
       },
       {
@@ -902,13 +986,13 @@ export function HostsPage() {
     },
   ];
 
-  const selectedId = panel.mode === "edit" ? panel.id : null;
+  const editorId = panel.mode === "edit" ? panel.id : null;
   const loading = vault.isPending || hosts.isPending || groups.isPending;
   const loadError = vault.error ?? hosts.error ?? groups.error;
   const collection = {
     groups: childGroups,
     hosts: visibleHosts,
-    selectedId,
+    selectedId: pickedId ?? editorId,
     checked: visibleChecked,
     showPath: filtering,
     onOpenGroup: (id: Uuid) => {
@@ -917,7 +1001,8 @@ export function HostsPage() {
     },
     onEditGroup: openGroupPanel,
     onGroupContext,
-    onOpenHost: openHost,
+    onSelectHost: selectHost,
+    onEditHost: editHost,
     onToggleHost: toggleHost,
     onConnectHost: connectHost,
     onHostContext,
@@ -1382,13 +1467,23 @@ export function HostsPage() {
       </Box>
 
       {(panel.mode === "new" || panel.mode === "edit") && vaultId && (
-        <HostEditPanel
+        <Box
           key={panel.mode === "edit" ? panel.id : "new"}
-          vaultId={vaultId}
-          hostId={panel.mode === "edit" ? panel.id : null}
-          initialGroupId={panel.mode === "new" ? panel.groupId : null}
-          onClose={() => setPanel({ mode: "closed" })}
-        />
+          sx={{
+            display: "flex",
+            flexShrink: 0,
+            minHeight: 0,
+            animation: `${exiting ? panelSlideOut : panelSlideIn} ${PANEL_EXIT_MS}ms ease-out`,
+            ...(exiting && { pointerEvents: "none" as const }),
+          }}
+        >
+          <HostEditPanel
+            vaultId={vaultId}
+            hostId={panel.mode === "edit" ? panel.id : null}
+            initialGroupId={panel.mode === "new" ? panel.groupId : null}
+            onClose={closePanel}
+          />
+        </Box>
       )}
 
       {panel.mode === "group" && vaultId && (

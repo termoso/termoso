@@ -6,8 +6,10 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from "@mui/material";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import { monoFontFamily, sizes } from "@/theme/theme";
 import { hasWebDav, hostProtocols } from "@/ipc/types";
@@ -112,7 +114,7 @@ export function HostList(p: HostCollectionProps) {
               {...{ [HOST_ITEM_ATTR]: "" }}
               onKeyDown={(e) => hostItemKeyDown(e, () => p.onConnectHost(h))}
               sx={[rowSx, hostItemFocusSx, p.dnd?.dragging.has(h.id) ? { opacity: 0.45 } : {}]}
-              onClick={(e) => p.onOpenHost(h, e)}
+              onClick={(e) => p.onSelectHost(h, e)}
               onDoubleClick={() => p.onConnectHost(h)}
               onContextMenu={(e) => p.onHostContext(h, e)}
               {...p.dnd?.dragHost(h)}
@@ -183,6 +185,18 @@ export function HostList(p: HostCollectionProps) {
                 </Typography>
               </TableCell>
               <TableCell align="right">
+                <Tooltip title={tr("Edit")}>
+                  <IconButton
+                    className="row-actions"
+                    aria-label={tr("Edit {label}", { label: h.label || h.address })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      p.onEditHost(h);
+                    }}
+                  >
+                    <EditOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
                 <IconButton
                   className="row-actions"
                   aria-label={tr("Host options")}
