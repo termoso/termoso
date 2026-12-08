@@ -708,6 +708,20 @@ function Terminal({ s, update }: SectionProps) {
         />
       </SectionCard>
 
+      <SectionCard title={tr("Mouse & Clipboard")}>
+        <SettingRow
+          label={tr("Confirm multi-line paste")}
+          hint={tr("Show a confirmation before pasting text containing multiple lines.")}
+          last
+          control={
+            <Toggle
+              checked={s.confirmPasteMultiline}
+              onChange={(v) => update({ confirmPasteMultiline: v })}
+            />
+          }
+        />
+      </SectionCard>
+
       <SectionCard title={tr("Connection")}>
         <SettingRow
           label={tr("Autoreconnect")}
@@ -747,30 +761,6 @@ function Terminal({ s, update }: SectionProps) {
           label={tr("Audible bell")}
           control={
             <Toggle checked={s.terminalBell} onChange={(v) => update({ terminalBell: v })} />
-          }
-        />
-        <SettingRow
-          label={tr("Copy on select")}
-          control={
-            <Toggle checked={s.copyOnSelect} onChange={(v) => update({ copyOnSelect: v })} />
-          }
-        />
-        <SettingRow
-          label={tr("Paste on right click")}
-          control={
-            <Toggle
-              checked={s.pasteOnRightClick}
-              onChange={(v) => update({ pasteOnRightClick: v })}
-            />
-          }
-        />
-        <SettingRow
-          label={tr("Confirm before pasting multiple lines")}
-          control={
-            <Toggle
-              checked={s.confirmPasteMultiline}
-              onChange={(v) => update({ confirmPasteMultiline: v })}
-            />
           }
         />
         <SettingRow

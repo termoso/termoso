@@ -312,6 +312,8 @@ pub struct Settings {
     pub scrollback: u32,
     pub copy_on_select: bool,
     pub paste_on_right_click: bool,
+    /// Paste the clipboard with the middle mouse button.
+    pub middle_click_paste: bool,
     pub confirm_close_tab: bool,
     pub confirm_paste_multiline: bool,
     pub autocomplete: bool,
@@ -453,6 +455,7 @@ impl Default for Settings {
             scrollback: 10_000,
             copy_on_select: false,
             paste_on_right_click: false,
+            middle_click_paste: false,
             confirm_close_tab: true,
             confirm_paste_multiline: true,
             autocomplete: true,
@@ -834,6 +837,31 @@ mod tests {
         assert!(!s.record_sessions);
         assert!(s.shortcuts.is_empty());
         s.validate().unwrap();
+    }
+
+    #[test]
+    fn mouse_clipboard_preferences_round_trip() {
+        let mut s = Settings::default();
+        // Previous behaviour stays the default: confirmation on, gestures off.
+        assert!(s.confirm_paste_multiline);
+        assert!(!s.copy_on_select);
+        assert!(!s.paste_on_right_click);
+        assert!(!s.middle_click_paste);
+        s.confirm_paste_multiline = false;
+        s.copy_on_select = true;
+        s.paste_on_right_click = true;
+        s.middle_click_paste = true;
+        s.validate().unwrap();
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("\"middleClickPaste\":true"));
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert!(!back.confirm_paste_multiline);
+        assert!(back.copy_on_select);
+        assert!(back.paste_on_right_click);
+        assert!(back.middle_click_paste);
+        // A blob written before the middle-click option existed keeps its default.
+        let old: Settings = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
+        assert!(!old.middle_click_paste);
     }
 
     #[test]

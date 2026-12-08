@@ -76,6 +76,12 @@ import {
   type SplitNode,
 } from "./layout";
 import { resolveTerminalTheme, toXtermTheme, type TerminalTheme } from "./themes";
+import {
+  copyOnSelectText,
+  middleClickGesture,
+  pastePlan,
+  rightClickGesture,
+} from "./mouseClipboard";
 import { KeywordHighlighter } from "./highlight";
 import { sessionTitle } from "./sessionTitle";
 import { leafState, type LeafState, restoreKeystrokes, withLeafState } from "./restore";
@@ -523,8 +529,13 @@ export function pasteText(paneId: Uuid, text: string) {
 }
 
 function pasteInto(paneId: Uuid, text: string, force = false) {
-  if (!text) return;
-  if (!force && currentSettings?.confirmPasteMultiline && /\r|\n/.test(text.trimEnd())) {
+  const plan = force
+    ? text
+      ? "paste"
+      : "ignore"
+    : pastePlan(text, { confirmPasteMultiline: currentSettings?.confirmPasteMultiline ?? true });
+  if (plan === "ignore") return;
+  if (plan === "confirm") {
     update((s) => ({ ...s, pendingPaste: { paneId, text } }));
     return;
   }
@@ -646,6 +657,34 @@ function createRuntime(paneId: Uuid): Runtime {
   const container = document.createElement("div");
   container.className = "termoso-xterm";
 
+  // Copy-on-select waits for the drag to end instead of writing the clipboard
+  // on every intermediate selection xterm reports.
+  let selecting = false;
+  // A native paste event can follow a middle click or Shift+Insert on some
+  // platforms; ours already ran, so the follow-up is swallowed instead of
+  // pasting twice.
+  let localPasteAt = -Infinity;
+
+  const copySelect = () => {
+    const text = copyOnSelectText(term.getSelection(), {
+      copyOnSelect: currentSettings?.copyOnSelect ?? false,
+    });
+    if (text) void copyText(text);
+  };
+
+  const finishSelection = (ev: MouseEvent) => {
+    if (ev.button !== 0) return;
+    window.removeEventListener("mouseup", finishSelection, true);
+    selecting = false;
+    // The pane may have closed while the button was down.
+    if (runtimes.has(paneId)) copySelect();
+  };
+
+  const mouseContext = (ev: MouseEvent) => ({
+    mouseTracking: term.modes.mouseTrackingMode !== "none",
+    shiftKey: ev.shiftKey,
+  });
+
   const disposables: IDisposable[] = [];
   disposables.push(
     term.onData((data) => {
@@ -669,9 +708,9 @@ function createRuntime(paneId: Uuid): Runtime {
       if (pane && followShell && title.trim()) patchPane(paneId, { title: title.trim() });
     }),
     term.onSelectionChange(() => {
-      if (currentSettings?.copyOnSelect && term.hasSelection()) {
-        void copyText(term.getSelection());
-      }
+      // Keyboard selections (Shift+arrows, Select all) copy right away; drags
+      // copy the final selection on mouseup.
+      if (!selecting) copySelect();
     }),
     term.onBell(() => {
       if (currentSettings?.terminalBell) beep();
@@ -697,6 +736,7 @@ function createRuntime(paneId: Uuid): Runtime {
       return false;
     }
     if (ev.shiftKey && !ctrl && ev.code === "Insert") {
+      localPasteAt = ev.timeStamp;
       void readClipboard().then((t) => pasteInto(paneId, t));
       return false;
     }
@@ -718,21 +758,58 @@ function createRuntime(paneId: Uuid): Runtime {
 
   container.addEventListener("contextmenu", (ev) => {
     ev.preventDefault();
-    if (!currentSettings?.pasteOnRightClick) {
+    const action = rightClickGesture(
+      { pasteOnRightClick: currentSettings?.pasteOnRightClick ?? false },
+      mouseContext(ev),
+    );
+    if (action === "context-menu") {
       update((s) => ({ ...s, contextMenu: { paneId, left: ev.clientX, top: ev.clientY } }));
       return;
     }
-    if (term.hasSelection()) {
-      void copyText(term.getSelection());
-      term.clearSelection();
-    } else {
+    if (action === "paste") void readClipboard().then((t) => pasteInto(paneId, t));
+  });
+  // Capture: a middle-click paste is claimed before xterm's own mouse handling,
+  // so the button cannot both paste here and be reported to the remote side.
+  container.addEventListener(
+    "mousedown",
+    (ev) => {
+      setActivePane(paneId);
+      hideSuggest(paneId);
+      if (ev.button === 0) {
+        selecting = true;
+        window.removeEventListener("mouseup", finishSelection, true);
+        window.addEventListener("mouseup", finishSelection, true);
+        return;
+      }
+      if (ev.button !== 1) return;
+      const action = middleClickGesture(
+        { middleClickPaste: currentSettings?.middleClickPaste ?? false },
+        mouseContext(ev),
+      );
+      if (action !== "paste") return;
+      // Stops the browser's autoscroll (and any native middle-click paste).
+      ev.preventDefault();
+      ev.stopPropagation();
+      localPasteAt = ev.timeStamp;
       void readClipboard().then((t) => pasteInto(paneId, t));
-    }
-  });
-  container.addEventListener("mousedown", () => {
-    setActivePane(paneId);
-    hideSuggest(paneId);
-  });
+    },
+    true,
+  );
+  // Take over the textarea's native paste so Ctrl+V follows the same
+  // confirmation, bracketed-paste and clipboard-error path as the app's
+  // Paste command instead of bypassing it.
+  container.addEventListener(
+    "paste",
+    (ev) => {
+      const data = ev.clipboardData;
+      if (!data?.types.includes("text/plain")) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.timeStamp - localPasteAt < 250) return;
+      pasteInto(paneId, data.getData("text/plain"));
+    },
+    true,
+  );
   container.addEventListener("focusout", (ev) => {
     if (ev.relatedTarget instanceof Node && container.contains(ev.relatedTarget)) return;
     hideSuggest(paneId);
