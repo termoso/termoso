@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -158,7 +159,7 @@ fun QuickImportSheet(
     }
     val chosen = preview?.hosts?.filterIndexed { i, _ -> i in selected } ?: emptyList()
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text(stringResource(R.string.import_hosts), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.import_hosts_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))

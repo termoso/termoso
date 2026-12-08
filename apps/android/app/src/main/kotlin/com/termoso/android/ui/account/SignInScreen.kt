@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,7 @@ import com.termoso.android.data.CLOUD_URL
 import com.termoso.android.data.ServerChoice
 import com.termoso.android.str
 import com.termoso.android.ui.components.FormField
+import com.termoso.android.ui.components.bringIntoViewOnFocus
 import com.termoso.android.ui.components.SecretField
 import com.termoso.android.ui.components.SegmentedLabel
 import com.termoso.android.ui.components.SubScreen
@@ -111,6 +113,7 @@ fun SignInScreen(container: AppContainer, account: AccountManager, mode: AuthMod
             Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -246,7 +249,7 @@ private fun CredentialsForm(vm: SignInViewModel, onDone: () -> Unit) {
             label = { Text(stringResource(R.string.display_name_optional)) },
             singleLine = true,
             enabled = !vm.busy,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false),
         )
         if (vm.needsInvite || vm.invite.isNotEmpty()) {

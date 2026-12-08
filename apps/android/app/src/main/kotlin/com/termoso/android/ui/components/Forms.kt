@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -27,8 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.termoso.android.R
+import kotlinx.coroutines.launch
 
 /** Label inside a segmented button: always one line, shrinks before it ellipsizes. */
 @Composable
@@ -74,6 +79,20 @@ fun SubScreen(
     ) { content(it) }
 }
 
+/**
+ * Scrolls the nearest scrollable ancestor so a focused field ends up above the
+ * keyboard instead of hidden behind it. Pair with `imePadding()` on the scroll
+ * container (as every editor screen does): the padding opens scroll room below
+ * the content and this moves the focused field into the visible part.
+ */
+@Composable
+fun Modifier.bringIntoViewOnFocus(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    return bringIntoViewRequester(requester)
+        .onFocusEvent { if (it.isFocused) scope.launch { requester.bringIntoView() } }
+}
+
 /** Single-line outlined field without autocorrect/capitalisation (aliases, hosts, usernames). */
 @Composable
 fun FormField(
@@ -94,7 +113,7 @@ fun FormField(
         placeholder = placeholder?.let { { Text(it) } },
         singleLine = singleLine,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboard,
             capitalization = KeyboardCapitalization.None,

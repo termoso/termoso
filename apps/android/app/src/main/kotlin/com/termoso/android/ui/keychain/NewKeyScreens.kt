@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.termoso.android.R
 import com.termoso.android.str
 import com.termoso.android.ui.components.FormField
+import com.termoso.android.ui.components.bringIntoViewOnFocus
 import com.termoso.android.ui.components.PickerRow
 import com.termoso.android.ui.components.RowDivider
 import com.termoso.android.ui.components.SecretField
@@ -306,7 +307,7 @@ internal fun KeyTextArea(value: String, onChange: (String) -> Unit, placeholder:
         minLines = minLines,
         maxLines = 10,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth().heightIn(min = (minLines * 20 + 16).dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = (minLines * 20 + 16).dp).bringIntoViewOnFocus(),
     )
 }
 
