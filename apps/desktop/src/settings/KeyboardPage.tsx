@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  Switch,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -21,7 +22,7 @@ import {
   useShortcuts,
   type Command,
 } from "@/app/shortcuts";
-import { SearchField, SectionCard } from "@/components/ui";
+import { SearchField, SectionCard, SettingRow } from "@/components/ui";
 import { omit } from "@/lib/store";
 import type { Settings } from "@/ipc/types";
 import { IS_MAC } from "@/lib/platform";
@@ -130,6 +131,48 @@ export function KeyboardPage({ s, update }: Props) {
             {tr("No commands match “{query}”.", { query: filter })}
           </Typography>
         )}
+      </SectionCard>
+      <SectionCard title={tr("Mouse & Clipboard")}>
+        <Typography variant="body2" color="text.secondary">
+          {tr(
+            "When right-click paste is off, right-click opens the terminal menu (Copy, Paste, Select all…) instead of pasting.",
+          )}
+        </Typography>
+        <SettingRow
+          label={tr("Copy on select")}
+          hint={tr("Automatically copy selected terminal text to the system clipboard.")}
+          control={
+            <Switch
+              checked={s.copyOnSelect}
+              onChange={(e) => update({ copyOnSelect: e.target.checked })}
+            />
+          }
+        />
+        <SettingRow
+          label={tr("Right-click to paste")}
+          hint={tr(
+            "Paste clipboard contents into the active terminal using the right mouse button.",
+          )}
+          control={
+            <Switch
+              checked={s.pasteOnRightClick}
+              onChange={(e) => update({ pasteOnRightClick: e.target.checked })}
+            />
+          }
+        />
+        <SettingRow
+          label={tr("Middle-click to paste")}
+          hint={tr(
+            "Paste clipboard contents into the active terminal using the middle mouse button.",
+          )}
+          last
+          control={
+            <Switch
+              checked={s.middleClickPaste}
+              onChange={(e) => update({ middleClickPaste: e.target.checked })}
+            />
+          }
+        />
       </SectionCard>
       {editing && (
         <RecordDialog

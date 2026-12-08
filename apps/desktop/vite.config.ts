@@ -23,5 +23,6 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["./src/testSetup.ts"],
   },
 });

@@ -96,6 +96,7 @@ export interface Settings {
   scrollback: number;
   copyOnSelect: boolean;
   pasteOnRightClick: boolean;
+  middleClickPaste: boolean;
   confirmCloseTab: boolean;
   confirmPasteMultiline: boolean;
   autocomplete: boolean;

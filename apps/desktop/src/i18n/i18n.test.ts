@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { activeLocale, setLanguage, tr, trn, trx } from "./index";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { activeLocale, setLanguage, systemLocale, tr, trn, trx } from "./index";
+import en from "./en.json";
+import { es } from "./es";
 import { ru } from "./ru";
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -87,6 +89,40 @@ describe("ru table", () => {
   });
 });
 
+describe("systemLocale", () => {
+  const withLanguages = (languages: string[]) =>
+    vi.stubGlobal("navigator", { languages, language: languages[0] });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("takes the first supported language in preference order", () => {
+    withLanguages(["en-US", "es-MX"]);
+    expect(systemLocale()).toBe("en");
+    withLanguages(["es-MX", "en-US"]);
+    expect(systemLocale()).toBe("es");
+    withLanguages(["ru-RU", "es-ES"]);
+    expect(systemLocale()).toBe("ru");
+    withLanguages(["fr-FR", "es-ES"]);
+    expect(systemLocale()).toBe("es");
+    withLanguages(["fr-FR"]);
+    expect(systemLocale()).toBe("en");
+  });
+});
+
+describe("es table", () => {
+  it("covers every English string", () => {
+    expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort());
+  });
+
+  it("keeps every placeholder of the English source in each plural form", () => {
+    for (const [source, value] of Object.entries(es)) {
+      for (const form of value.split("|")) {
+        expect(placeholders(form), source).toEqual(placeholders(source));
+      }
+    }
+  });
+});
+
 describe("tr / trn / trx", () => {
   it("falls back to English and interpolates", () => {
     setLanguage("en");
@@ -110,6 +146,17 @@ describe("tr / trn / trx", () => {
     expect(many).toBe("11 хостов");
     expect(twentyOne).toBe("21 хост");
     expect(trn(5, "{count} widget", "{count} widgets")).toBe("5 widgets");
+    setLanguage("en");
+  });
+
+  it("uses Spanish singular and plural forms", () => {
+    setLanguage("es");
+    expect(activeLocale()).toBe("es");
+    expect(tr("Saved to {path}", { path: "/tmp/x" })).toBe("Guardado en /tmp/x");
+    expect(trn(1, "{count} host", "{count} hosts")).toBe("1 host");
+    expect(trn(2, "{count} host", "{count} hosts")).toBe("2 hosts");
+    expect(trn(1, "{count} tab", "{count} tabs")).toBe("1 pestaña");
+    expect(trn(3, "{count} tab", "{count} tabs")).toBe("3 pestañas");
     setLanguage("en");
   });
 
