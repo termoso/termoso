@@ -15,7 +15,7 @@ import java.util.Locale
 object AppLanguage {
     /** Follow the device language. */
     const val SYSTEM = ""
-    val supported = listOf("en", "ru")
+    val supported = listOf("en", "ru", "es")
 
     private const val PREFS = "app_language"
     private const val KEY = "tag"

@@ -387,7 +387,7 @@ private fun SecurityKeyPinSheet(req: PromptRequest.SecurityKeyPin, onAnswer: (Pr
             value = value,
             onValueChange = { value = it },
             singleLine = true,
-            label = { Text("PIN") },
+            label = { Text(stringResource(R.string.pin)) },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(

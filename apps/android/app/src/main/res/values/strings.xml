@@ -1218,6 +1218,7 @@
     <string name="system_default">System default</string>
     <string name="language_english" translatable="false">English</string>
     <string name="language_russian" translatable="false">Русский</string>
+    <string name="language_spanish" translatable="false">Español</string>
     <string name="last_connected">Last connected</string>
     <string name="recently_updated">Recently updated</string>
     <string name="date">Date</string>

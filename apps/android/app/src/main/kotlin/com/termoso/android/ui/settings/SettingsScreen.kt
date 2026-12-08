@@ -89,6 +89,7 @@ private val languages = listOf(
     AppLanguage.SYSTEM to R.string.system_default,
     "en" to R.string.language_english,
     "ru" to R.string.language_russian,
+    "es" to R.string.language_spanish,
 )
 
 private const val SOURCE_URL = "https://github.com/termoso/termoso"
